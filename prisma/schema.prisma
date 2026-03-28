@@ -1,0 +1,669 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PublishState {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum VisibilityState {
+  PUBLIC
+  UNLISTED
+  INTERNAL
+}
+
+enum ProductType {
+  COURSE
+  COLLECTION
+  BUNDLE
+  MEMBERSHIP
+  DOWNLOAD
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  AUTHORIZED
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELED
+  EXPIRED
+}
+
+enum ReviewSource {
+  SALES_PAGE
+  COURSE_COMPLETION
+  MIGRATION
+}
+
+enum ReviewModerationState {
+  PENDING
+  APPROVED
+  REJECTED
+  HIDDEN
+}
+
+enum PageType {
+  HOME
+  COURSE_SALES
+  COLLECTION
+  MEMBERSHIP
+  CUSTOM
+}
+
+enum PageSectionType {
+  HERO
+  OUTCOMES
+  CURRICULUM
+  REVIEWS
+  CTA
+  RICH_TEXT
+}
+
+enum ImportType {
+  COURSES
+  MODULES
+  LESSONS
+  STUDENTS
+  ENROLLMENTS
+  REVIEWS
+}
+
+enum JobStatus {
+  QUEUED
+  VALIDATING
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+model Tenant {
+  id                String             @id @default(cuid())
+  slug              String             @unique
+  name              String
+  status            String
+  timezone          String
+  defaultCurrency   String
+  customDomain      String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  archivedAt        DateTime?
+  memberships       TenantMembership[]
+  storefront        Storefront?
+  themes            Theme[]
+  pages             Page[]
+  navigationItems   NavigationItem[]
+  products          Product[]
+  offers            Offer[]
+  checkoutSessions  CheckoutSession[]
+  orders            Order[]
+  payments          Payment[]
+  refunds           Refund[]
+  subscriptions     Subscription[]
+  customerProfiles  CustomerProfile[]
+  entitlements      Entitlement[]
+  enrollments       Enrollment[]
+  reviews           Review[]
+  gatewayAccounts   GatewayAccount[]
+  webhookEvents     WebhookEvent[]
+  importJobs        ImportJob[]
+  auditLogs         AuditLog[]
+  supportActions    SupportAction[]
+  featureFlags      FeatureFlag[]
+}
+
+model User {
+  id                String             @id @default(cuid())
+  email             String             @unique
+  fullName          String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  memberships       TenantMembership[]
+  customerProfiles  CustomerProfile[]
+  auditLogs         AuditLog[]
+}
+
+model TenantMembership {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String
+  role        String
+  status      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, role])
+  @@index([tenantId, status])
+}
+
+model Storefront {
+  id              String   @id @default(cuid())
+  tenantId        String   @unique
+  activeThemeId   String?
+  title           String
+  description     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Theme {
+  id              String   @id @default(cuid())
+  tenantId        String
+  name            String
+  version         Int      @default(1)
+  isActive        Boolean  @default(false)
+  tokensJson      Json
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Page {
+  id              String            @id @default(cuid())
+  tenantId        String
+  productId       String?
+  slug            String
+  title           String
+  pageType        PageType
+  publishState    PublishState
+  visibility      VisibilityState
+  seoTitle        String?
+  seoDescription  String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product         Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  sections        PageSection[]
+
+  @@unique([tenantId, slug])
+}
+
+model PageSection {
+  id                String          @id @default(cuid())
+  pageId            String
+  sectionType       PageSectionType
+  position          Int
+  configJson        Json
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  page              Page            @relation(fields: [pageId], references: [id], onDelete: Cascade)
+}
+
+model NavigationItem {
+  id                String   @id @default(cuid())
+  tenantId          String
+  label             String
+  href              String
+  position          Int
+  audienceRule      String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Product {
+  id                String      @id @default(cuid())
+  tenantId          String
+  slug              String
+  type              ProductType
+  title             String
+  subtitle          String?
+  publishState      PublishState
+  visibility        VisibilityState
+  catalogVisible    Boolean     @default(false)
+  archivedAt        DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  course            Course?
+  collection        Collection?
+  bundle            Bundle?
+  offers            Offer[]
+  pages             Page[]
+  orderItems        OrderItem[]
+  entitlements      Entitlement[]
+  reviews           Review[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, type, publishState])
+}
+
+model Course {
+  id                String                     @id @default(cuid())
+  productId         String                     @unique
+  instructorName    String
+  category          String
+  heroImageUrl      String?
+  audienceJson      Json
+  outcomesJson      Json
+  curriculumJson    Json
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  product           Product                    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  modules           Module[]
+  memberships       CourseCollectionMembership[]
+}
+
+model Collection {
+  id                String                     @id @default(cuid())
+  productId         String                     @unique
+  description       String?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  product           Product                    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  courses           CourseCollectionMembership[]
+}
+
+model Bundle {
+  id                String   @id @default(cuid())
+  productId         String   @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model CourseCollectionMembership {
+  id                String      @id @default(cuid())
+  courseId          String
+  collectionId      String
+  position          Int
+  featured          Boolean     @default(false)
+  course            Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  collection        Collection   @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, collectionId])
+}
+
+model Module {
+  id                String   @id @default(cuid())
+  courseId          String
+  title             String
+  position          Int
+  publishState      PublishState @default(DRAFT)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  course            Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons           Lesson[]
+}
+
+model Lesson {
+  id                String   @id @default(cuid())
+  moduleId          String
+  title             String
+  summary           String?
+  lessonType        String
+  position          Int
+  publishState      PublishState @default(DRAFT)
+  estimatedMinutes  Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  module            Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  assets            LessonAsset[]
+  progressRecords   ProgressRecord[]
+  comments          LessonComment[]
+}
+
+model LessonAsset {
+  id                String   @id @default(cuid())
+  lessonId          String
+  assetType         String
+  sourceUrl         String?
+  contentJson       Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  lesson            Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+model Offer {
+  id                String   @id @default(cuid())
+  tenantId          String
+  productId         String
+  name              String
+  status            String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  prices            Price[]
+}
+
+model Price {
+  id                String   @id @default(cuid())
+  offerId           String
+  currency          String
+  amount            Int
+  cadence           String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  offer             Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+}
+
+model Coupon {
+  id                String   @id @default(cuid())
+  tenantId          String
+  code              String
+  discountType      String
+  discountValue     Int
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CheckoutSession {
+  id                String   @id @default(cuid())
+  tenantId          String
+  customerProfileId String?
+  offerId           String
+  status            String
+  providerRef       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id                String   @id @default(cuid())
+  tenantId          String
+  customerProfileId String?
+  checkoutSessionId String?
+  status            String
+  currency          String
+  subtotalAmount    Int
+  totalAmount       Int
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items             OrderItem[]
+  payments          Payment[]
+}
+
+model OrderItem {
+  id                String   @id @default(cuid())
+  orderId           String
+  productId         String
+  titleSnapshot     String
+  amount            Int
+  createdAt         DateTime @default(now())
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  tenantId          String
+  orderId           String?
+  gatewayAccountId  String?
+  status            PaymentStatus
+  providerRef       String?
+  idempotencyKey    String        @unique
+  amount            Int
+  currency          String
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order             Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+}
+
+model Refund {
+  id                String   @id @default(cuid())
+  tenantId          String
+  paymentId         String?
+  amount            Int
+  status            String
+  reason            String?
+  providerRef       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                String             @id @default(cuid())
+  tenantId          String
+  customerProfileId String?
+  offerId           String?
+  status            SubscriptionStatus
+  providerRef       String?
+  currentPeriodEnd  DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id                String   @id @default(cuid())
+  tenantId          String
+  subscriptionId    String?
+  amount            Int
+  currency          String
+  status            String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model CustomerProfile {
+  id                String   @id @default(cuid())
+  tenantId          String
+  userId            String?
+  email             String
+  fullName          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  entitlements      Entitlement[]
+  reviews           Review[]
+  lessonComments    LessonComment[]
+
+  @@unique([tenantId, email])
+}
+
+model Entitlement {
+  id                String   @id @default(cuid())
+  tenantId          String
+  customerProfileId String
+  productId         String
+  sourceType        String
+  sourceRef         String?
+  status            String
+  startsAt          DateTime?
+  endsAt            DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerProfile   CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  enrollments       Enrollment[]
+
+  @@index([tenantId, customerProfileId, productId, status])
+}
+
+model Enrollment {
+  id                String   @id @default(cuid())
+  tenantId          String
+  entitlementId     String
+  courseId          String
+  status            String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entitlement       Entitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+}
+
+model ProgressRecord {
+  id                String   @id @default(cuid())
+  lessonId          String
+  customerProfileId String
+  progressPercent   Int
+  lastPosition      Int?
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  lesson            Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, customerProfileId])
+}
+
+model LessonComment {
+  id                String   @id @default(cuid())
+  tenantId          String
+  lessonId          String
+  customerProfileId String?
+  displayName       String
+  body              String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lesson            Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  customerProfile   CustomerProfile? @relation(fields: [customerProfileId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, lessonId, createdAt])
+}
+
+model Review {
+  id                String                @id @default(cuid())
+  tenantId          String
+  productId         String
+  customerProfileId String?
+  source            ReviewSource
+  moderationState   ReviewModerationState @default(PENDING)
+  rating            Int
+  body              String
+  displayName       String
+  featured          Boolean               @default(false)
+  publicState       String                @default("visible")
+  submittedAt       DateTime              @default(now())
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product           Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  customerProfile   CustomerProfile?      @relation(fields: [customerProfileId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, productId, moderationState, publicState])
+  @@index([tenantId, source, submittedAt])
+}
+
+model GatewayAccount {
+  id                String   @id @default(cuid())
+  tenantId          String
+  providerKey       String
+  status            String
+  configJson        Json
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model WebhookEndpoint {
+  id                String   @id @default(cuid())
+  tenantId          String
+  direction         String
+  eventTypesJson    Json
+  url               String?
+  configJson        Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model WebhookEvent {
+  id                String   @id @default(cuid())
+  tenantId          String
+  gatewayAccountId  String?
+  externalEventId   String?
+  normalizedType    String
+  processingStatus  String
+  payloadJson       Json
+  normalizedJson    Json?
+  replayCount       Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, processingStatus])
+}
+
+model ImportJob {
+  id                String     @id @default(cuid())
+  tenantId          String
+  importType        ImportType
+  status            JobStatus
+  fileUrl           String?
+  mappingJson       Json?
+  dryRun            Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  tenant            Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rows              ImportRow[]
+}
+
+model ImportRow {
+  id                String   @id @default(cuid())
+  importJobId       String
+  rowNumber         Int
+  rawJson           Json
+  validationStatus  String
+  errorJson         Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  importJob         ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id                String   @id @default(cuid())
+  tenantId          String?
+  actorUserId       String?
+  targetType        String
+  targetId          String
+  action            String
+  reason            String?
+  metadataJson      Json?
+  createdAt         DateTime @default(now())
+  tenant            Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  actorUser         User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+}
+
+model FeatureFlag {
+  id                String   @id @default(cuid())
+  tenantId          String
+  key               String
+  enabled           Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model SupportAction {
+  id                String   @id @default(cuid())
+  tenantId          String
+  actorUserId       String?
+  actionType        String
+  targetType        String
+  targetId          String
+  reason            String
+  metadataJson      Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
